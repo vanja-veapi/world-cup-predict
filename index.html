@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Cup Match Predictor · tipmaster.de</title>
+<style>
+  :root {
+    --bg: #0f1720; --card: #17222e; --line: #26364a; --text: #e8eef5; --muted: #8fa3b8;
+    --home: #3b82f6; --draw: #94a3b8; --away: #f59e0b; --good: #22c55e; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.45; }
+  header, main, footer { max-width: 960px; margin: 0 auto; padding: 16px; }
+  header h1 { margin: 8px 0 4px; font-size: 1.6rem; }
+  header p { margin: 0; color: var(--muted); }
+  .builder { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+             padding: 16px; display: grid; gap: 12px;
+             grid-template-columns: 1fr auto 1fr; align-items: end; }
+  .builder label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
+  select, input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--line);
+                  background: var(--bg); color: var(--text); font-size: 1rem; }
+  .vs { font-weight: 700; color: var(--muted); padding-bottom: 10px; }
+  .odds { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  h2 { font-size: 1.1rem; margin: 24px 0 12px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .card.big { margin-top: 12px; }
+  .teams { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 10px; }
+  .bar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-size: .78rem; font-weight: 700; }
+  .bar span { display: flex; align-items: center; justify-content: center; color: #0b1118; min-width: 0; }
+  .legend, .meta { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  .rows { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: .9rem; margin-top: 10px; }
+  .rows .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .tip { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #1e2c3b; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; margin-left: 6px; }
+  .badge.value { background: var(--good); color: #052e14; }
+  .badge.novalue { background: #334155; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: 10px; }
+  th, td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { font-size: .85rem; color: var(--muted); }
+  footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); margin-top: 24px; }
+  @media (max-width: 600px) {
+    .builder { grid-template-columns: 1fr; }
+    .vs { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>World Cup Match Predictor</h1>
+  <p>Model probabilities for international matches on a neutral venue, compared with bookmaker odds to flag value tips.</p>
+</header>
+
+<main>
+  <section class="builder" aria-label="Pick a match">
+    <div>
+      <label for="teamA">Team 1</label>
+      <select id="teamA"></select>
+    </div>
+    <div class="vs">vs</div>
+    <div>
+      <label for="teamB">Team 2</label>
+      <select id="teamB"></select>
+    </div>
+    <div class="odds">
+      <div><label for="o1">Odds: Team 1 win</label><input id="o1" type="number" step="0.01" min="1.01" placeholder="e.g. 2.10"></div>
+      <div><label for="oX">Odds: Draw</label><input id="oX" type="number" step="0.01" min="1.01" placeholder="e.g. 3.30"></div>
+      <div><label for="o2">Odds: Team 2 win</label><input id="o2" type="number" step="0.01" min="1.01" placeholder="e.g. 3.60"></div>
+    </div>
+  </section>
+  <div id="result"></div>
+
+  <h2>Featured matchups</h2>
+  <div class="grid" id="featured"></div>
+
+  <h2>How it works</h2>
+  <p class="note">
+    Each team has a strength rating on an Elo-like scale. The rating gap sets the expected goals for both sides,
+    goals are modelled as independent Poisson counts with the Dixon-Coles low-score correction, and every
+    scoreline up to 10-10 is summed into 1X2, double chance and over/under 2.5 probabilities.
+    Implied probability from odds is 1 / odds; a <span class="badge value">VALUE</span> badge appears when the
+    model is at least 5 percentage points above the bookmaker.
+  </p>
+  <p class="note">
+    <strong>Data note:</strong> the ratings below are a small hand-entered table of approximate national-team strength,
+    not ratings learned from match data. The match model comes from my existing club-football project; national-team
+    history was not in that database, so this page states the inputs openly instead of hiding them.
+  </p>
+</main>
+
+<footer>
+  <p>Model predictions, not betting advice. 18+. Play responsibly.</p>
+</footer>
+
+<script>
+// ---- Data: hand-entered approximate strength ratings (Elo-like scale) ----
+const TEAMS = {
+  "Argentina": 2140, "Spain": 2150, "France": 2080, "England": 2040, "Brazil": 2010,
+  "Portugal": 2000, "Netherlands": 1990, "Germany": 1960, "Belgium": 1930, "Croatia": 1930,
+  "Italy": 1920, "Colombia": 1940, "Uruguay": 1900, "Morocco": 1880, "Japan": 1880,
+  "Switzerland": 1860, "Denmark": 1860, "USA": 1800, "Mexico": 1800, "Senegal": 1780,
+  "Serbia": 1780, "Korea Republic": 1760, "Ecuador": 1880, "Australia": 1730
+};
+
+const FEATURED = [
+  ["Argentina", "France"], ["Spain", "Germany"], ["Brazil", "England"],
+  ["Portugal", "Netherlands"], ["Morocco", "Croatia"], ["USA", "Mexico"],
+  ["Japan", "Serbia"], ["Uruguay", "Colombia"]
+];
+
+// ---- Model parameters ----
+const MODEL = {
+  baseGoals: 1.30,   // expected goals for each side when ratings are equal
+  ratingScale: 0.0030, // how strongly the rating gap moves expected goals
+  rho: -0.06,         // Dixon-Coles low-score correction (same value as my club model)
+  maxGoals: 10,
+  valueThreshold: 0.05
+};
+
+// ---- Model (pure functions, no DOM) ----
+function expectedGoals(ratingA, ratingB) {
+  const half = (ratingA - ratingB) * MODEL.ratingScale / 2;
+  return { a: MODEL.baseGoals * Math.exp(half), b: MODEL.baseGoals * Math.exp(-half) };
+}
+
+function poisson(k, lambda) {
+  let p = Math.exp(-lambda);
+  for (let i = 1; i <= k; i++) p *= lambda / i;
+  return p;
+}
+
+function dixonColesTau(x, y, la, lb, rho) {
+  if (x === 0 && y === 0) return 1 - la * lb * rho;
+  if (x === 0 && y === 1) return 1 + la * rho;
+  if (x === 1 && y === 0) return 1 + lb * rho;
+  if (x === 1 && y === 1) return 1 - rho;
+  return 1;
+}
+
+function predict(teamA, teamB) {
+  const { a: la, b: lb } = expectedGoals(TEAMS[teamA], TEAMS[teamB]);
+  let home = 0, draw = 0, away = 0, over = 0, total = 0;
+  let best = { score: "0-0", p: 0 };
+  for (let x = 0; x <= MODEL.maxGoals; x++) {
+    for (let y = 0; y <= MODEL.maxGoals; y++) {
+      const p = poisson(x, la) * poisson(y, lb) * dixonColesTau(x, y, la, lb, MODEL.rho);
+      total += p;
+      if (x > y) home += p; else if (x === y) draw += p; else away += p;
+      if (x + y > 2.5) over += p;
+      if (p > best.p) best = { score: `${x}-${y}`, p };
+    }
+  }
+  // normalise the small mass lost by truncation and the rho correction
+  home /= total; draw /= total; away /= total; over /= total; best.p /= total;
+  return {
+    teamA, teamB, xgA: la, xgB: lb,
+    p1: home, pX: draw, p2: away,
+    p1X: home + draw, pX2: draw + away, p12: home + away,
+    over25: over, under25: 1 - over, likely: best
+  };
+}
+
+function pickTip(r) {
+  const options = [
+    { label: `${r.teamA} to win`, key: "1", p: r.p1 },
+    { label: "Draw", key: "X", p: r.pX },
+    { label: `${r.teamB} to win`, key: "2", p: r.p2 }
+  ];
+  const top = options.reduce((m, o) => (o.p > m.p ? o : m));
+  if (top.p >= 0.5) return top;
+  // no clear favourite: suggest the safer double chance
+  return r.p1 >= r.p2
+    ? { label: `${r.teamA} or draw (1X)`, key: "1X", p: r.p1X }
+    : { label: `${r.teamB} or draw (X2)`, key: "X2", p: r.pX2 };
+}
+
+function valueCheck(modelP, odds) {
+  if (!odds || odds <= 1) return null;
+  const implied = 1 / odds;
+  return { implied, edge: modelP - implied, isValue: modelP - implied >= MODEL.valueThreshold };
+}
+
+// ---- View helpers ----
+const pct = (p) => `${(p * 100).toFixed(1)}%`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function barHtml(r) {
+  const seg = (p, color) => `<span style="width:${p * 100}%;background:${color}">${p >= 0.12 ? Math.round(p * 100) + "%" : ""}</span>`;
+  return `<div class="bar" role="img" aria-label="${esc(r.teamA)} ${pct(r.p1)}, draw ${pct(r.pX)}, ${esc(r.teamB)} ${pct(r.p2)}">
+      ${seg(r.p1, "var(--home)")}${seg(r.pX, "var(--draw)")}${seg(r.p2, "var(--away)")}
+    </div>
+    <div class="legend"><span>1 · ${esc(r.teamA)}</span><span>X · Draw</span><span>2 · ${esc(r.teamB)}</span></div>`;
+}
+
+function cardHtml(r, extra = "") {
+  const tip = pickTip(r);
+  return `<div class="teams"><span>${esc(r.teamA)}</span><span>${esc(r.teamB)}</span></div>
+    ${barHtml(r)}
+    <div class="rows">
+      <span>Double chance 1X / X2</span><span class="v">${pct(r.p1X)} / ${pct(r.pX2)}</span>
+      <span>Over / under 2.5 goals</span><span class="v">${pct(r.over25)} / ${pct(r.under25)}</span>
+      <span>Expected goals</span><span class="v">${r.xgA.toFixed(2)} – ${r.xgB.toFixed(2)}</span>
+      <span>Most likely score</span><span class="v">${r.likely.score} (${pct(r.likely.p)})</span>
+    </div>
+    <div class="tip">Tip: ${esc(tip.label)} · ${pct(tip.p)}</div>
+    ${extra}`;
+}
+
+function valueTableHtml(r, odds) {
+  const rows = [
+    ["1 · " + r.teamA, r.p1, odds.o1], ["X · Draw", r.pX, odds.oX], ["2 · " + r.teamB, r.p2, odds.o2]
+  ].map(([label, p, o]) => {
+    const v = valueCheck(p, o);
+    if (!v) return `<tr><td>${esc(label)}</td><td class="num">${pct(p)}</td><td class="num">–</td><td class="num">–</td><td></td></tr>`;
+    const badge = v.isValue ? `<span class="badge value">VALUE</span>` : `<span class="badge novalue">no value</span>`;
+    const edge = `${v.edge >= 0 ? "+" : ""}${(v.edge * 100).toFixed(1)} pp`;
+    return `<tr><td>${esc(label)}</td><td class="num">${pct(p)}</td><td class="num">${pct(v.implied)}</td><td class="num">${edge}</td><td>${badge}</td></tr>`;
+  }).join("");
+  const any = [odds.o1, odds.oX, odds.o2].some((o) => o > 1);
+  return `<table>
+      <thead><tr><th>Outcome</th><th class="num">Model</th><th class="num">Implied</th><th class="num">Edge</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${any ? "" : `<p class="note">Enter bookmaker odds above to check for value.</p>`}`;
+}
+
+// ---- Container: wires inputs to the model and renders ----
+const $ = (id) => document.getElementById(id);
+
+function readOdds() {
+  const n = (id) => parseFloat($(id).value) || 0;
+  return { o1: n("o1"), oX: n("oX"), o2: n("o2") };
+}
+
+function renderSelected() {
+  const a = $("teamA").value, b = $("teamB").value;
+  if (a === b) {
+    $("result").innerHTML = `<div class="card big"><p class="note">Pick two different teams.</p></div>`;
+    return;
+  }
+  const r = predict(a, b);
+  $("result").innerHTML = `<div class="card big">${cardHtml(r, valueTableHtml(r, readOdds()))}</div>`;
+}
+
+function renderFeatured() {
+  $("featured").innerHTML = FEATURED
+    .map(([a, b]) => `<div class="card">${cardHtml(predict(a, b))}</div>`)
+    .join("");
+}
+
+function init() {
+  const names = Object.keys(TEAMS).sort();
+  const options = names.map((n) => `<option>${esc(n)}</option>`).join("");
+  $("teamA").innerHTML = options;
+  $("teamB").innerHTML = options;
+  $("teamA").value = "Argentina";
+  $("teamB").value = "France";
+  ["teamA", "teamB", "o1", "oX", "o2"].forEach((id) => $(id).addEventListener("input", renderSelected));
+  renderSelected();
+  renderFeatured();
+}
+
+init();
+</script>
+</body>
+</html>
